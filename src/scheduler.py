@@ -1,7 +1,7 @@
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.executors.pool import ProcessPoolExecutor
 import logging
-from typing import Callable
+from typing import Callable, Union
 
 class ScriptScheduler:
     def __init__(self):
@@ -17,10 +17,10 @@ class ScriptScheduler:
         self.scheduler = BackgroundScheduler(executors=executors)
         self.logger.info("Scheduler initialized")
 
-    def add_script(self, script_func: Callable, trigger_type: str, **trigger_args):
+    def add_script(self, script_func: Union[Callable, str], trigger_type: str, **trigger_args):
         """
         Add a script to be scheduled
-        :param script_func: The function to execute
+        :param script_func: The function to execute (can be callable or string reference)
         :param trigger_type: Either 'interval' or 'cron'
         :param trigger_args: Arguments for the trigger
         """
@@ -40,7 +40,8 @@ class ScriptScheduler:
             else:
                 raise ValueError(f"Unknown trigger type: {trigger_type}")
             
-            self.logger.info(f"Added job for {script_func.__name__} with {trigger_type} trigger")
+            func_name = script_func if isinstance(script_func, str) else script_func.__name__
+            self.logger.info(f"Added job for {func_name} with {trigger_type} trigger")
         except Exception as e:
             self.logger.error(f"Failed to add job: {str(e)}")
             raise
