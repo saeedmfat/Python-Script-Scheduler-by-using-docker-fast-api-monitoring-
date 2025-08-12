@@ -59,8 +59,6 @@ venv.bak/
 
 # Docker
 *.env
-docker-compose.yml
-docker-compose.*.yml
 
 # IDE specific files
 .vscode/
