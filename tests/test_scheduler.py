@@ -6,15 +6,28 @@ import logging
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 
+def test_cleaner_wrapper():
+    """Wrapper function that can be properly serialized"""
+    clean_old_logs(days_to_keep=0)  # Keep no logs for testing
+
 def test_scheduler():
     scheduler = ScriptScheduler()
     
-    # Add our log cleaner to run every 10 seconds for testing
+    # Use either a proper function reference or string path
+    # Option 1: Use the wrapper function
     scheduler.add_script(
-        lambda: clean_old_logs(days_to_keep=0),  # Keep no logs for testing
+        test_cleaner_wrapper,
         'interval',
         seconds=10
     )
+    
+    # Option 2: Use string reference (alternative approach)
+    # scheduler.add_script(
+    #     'src.log_cleaner:clean_old_logs',
+    #     'interval',
+    #     seconds=10,
+    #     kwargs={'days_to_keep': 0}
+    # )
     
     scheduler.start()
     
