@@ -1,57 +1,101 @@
-from apscheduler.schedulers.background import BackgroundScheduler
-from apscheduler.executors.pool import ProcessPoolExecutor
 import logging
 from typing import Callable, Union
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.executors.pool import ProcessPoolExecutor
+from apscheduler.jobstores.memory import MemoryJobStore
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_MISSED
+from config.settings import config
 
 class ScriptScheduler:
     def __init__(self):
-        """Initialize the scheduler with process pool executor"""
         self.logger = logging.getLogger(__name__)
-        
-        # Configure executors (using processes for isolation)
-        executors = {
-            'default': ProcessPoolExecutor(max_workers=3)
+        self._setup_logging()
+        self.scheduler = self._create_scheduler()
+        self._setup_event_listeners()
+
+    def _setup_logging(self):
+        """Configure scheduler logging"""
+        logging.basicConfig(
+            level=config.LOG_LEVEL,
+            format=config.LOG_FORMAT
+        )
+
+    def _create_scheduler(self):
+        """Create and configure the scheduler"""
+        jobstores = {
+            'default': MemoryJobStore()
         }
         
-        # Create scheduler with these settings
-        self.scheduler = BackgroundScheduler(executors=executors)
-        self.logger.info("Scheduler initialized")
+        executors = {
+            'default': ProcessPoolExecutor(max_workers=config.MAX_WORKERS)
+        }
+        
+        job_defaults = {
+            'coalesce': True,
+            'max_instances': 1,
+            'misfire_grace_time': 60
+        }
+        
+        return BackgroundScheduler(
+            jobstores=jobstores,
+            executors=executors,
+            job_defaults=job_defaults,
+            timezone='UTC'
+        )
 
-    def add_script(self, script_func: Union[Callable, str], trigger_type: str, **trigger_args):
-        """
-        Add a script to be scheduled
-        :param script_func: The function to execute (can be callable or string reference)
-        :param trigger_type: Either 'interval' or 'cron'
-        :param trigger_args: Arguments for the trigger
-        """
-        try:
-            if trigger_type == 'interval':
-                self.scheduler.add_job(
-                    script_func,
-                    'interval',
-                    **trigger_args
-                )
-            elif trigger_type == 'cron':
-                self.scheduler.add_job(
-                    script_func,
-                    'cron',
-                    **trigger_args
+    def _setup_event_listeners(self):
+        """Configure event listeners for error handling"""
+        def error_listener(event):
+            if event.exception:
+                self.logger.error(
+                    f"Job crashed: {event.job_id}\n"
+                    f"Error: {event.exception}\n"
+                    f"Traceback: {event.traceback}"
                 )
             else:
-                raise ValueError(f"Unknown trigger type: {trigger_type}")
+                self.logger.warning(f"Job missed: {event.job_id}")
+
+        self.scheduler.add_listener(
+            error_listener,
+            EVENT_JOB_ERROR | EVENT_JOB_MISSED
+        )
+
+    def add_script(self, script_func: Union[Callable, str], trigger_type: str, **trigger_args):
+        """Add a script with enhanced error handling"""
+        try:
+            if trigger_type not in ('interval', 'cron'):
+                raise ValueError(f"Invalid trigger type: {trigger_type}")
+
+            job = self.scheduler.add_job(
+                script_func,
+                trigger_type,
+                **trigger_args
+            )
             
-            func_name = script_func if isinstance(script_func, str) else script_func.__name__
-            self.logger.info(f"Added job for {func_name} with {trigger_type} trigger")
+            self.logger.info(
+                f"Added job {job.id} for "
+                f"{script_func if isinstance(script_func, str) else script_func.__name__} "
+                f"with {trigger_type} trigger"
+            )
+            return job
         except Exception as e:
             self.logger.error(f"Failed to add job: {str(e)}")
             raise
 
     def start(self):
-        """Start the scheduler"""
-        self.scheduler.start()
-        self.logger.info("Scheduler started")
+        """Start the scheduler with error handling"""
+        try:
+            self.scheduler.start()
+            self.logger.info("Scheduler started successfully")
+        except Exception as e:
+            self.logger.critical(f"Failed to start scheduler: {str(e)}")
+            raise
 
     def shutdown(self):
-        """Gracefully shutdown the scheduler"""
-        self.scheduler.shutdown()
-        self.logger.info("Scheduler shutdown")
+        """Graceful shutdown with timeout"""
+        try:
+            self.scheduler.shutdown(wait=True)
+            self.logger.info("Scheduler shutdown completed")
+        except Exception as e:
+            self.logger.error(f"Error during shutdown: {str(e)}")
+            raise
