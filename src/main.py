@@ -4,10 +4,10 @@ from src.scheduler import ScriptScheduler
 from src.log_cleaner import clean_old_logs
 from src.health import app as health_app
 import uvicorn
-from config.settings import config
+from config.settings import config as app_config  # Renamed to avoid conflict
 import threading
 
-def setup_signal_handlers(scheduler):
+def setup_signal_handlers(scheduler, health_server):
     """Handle OS signals for graceful shutdown"""
     def shutdown_handler(signum, frame):
         logging.info(f"Received signal {signum}, initiating shutdown...")
@@ -26,7 +26,7 @@ def run_scheduler():
         "src.log_cleaner:clean_old_logs",
         'interval',
         hours=24,
-        kwargs={'log_dir': config.LOG_DIR, 'days_to_keep': config.DAYS_TO_KEEP}
+        kwargs={'log_dir': app_config.LOG_DIR, 'days_to_keep': app_config.DAYS_TO_KEEP}
     )
     
     scheduler.start()
@@ -34,14 +34,14 @@ def run_scheduler():
 
 def run_health_server():
     """Run the health check server in a separate thread"""
-    config = uvicorn.Config(
+    server_config = uvicorn.Config(  # Renamed variable to avoid conflict
         health_app,
         host="0.0.0.0",
         port=8000,
-        log_level=config.LOG_LEVEL.lower(),
+        log_level=app_config.LOG_LEVEL.lower(),
         access_log=False
     )
-    server = uvicorn.Server(config)
+    server = uvicorn.Server(server_config)
     server.should_exit = False
     server.run()
     return server
@@ -49,8 +49,8 @@ def run_health_server():
 if __name__ == "__main__":
     # Initialize logging
     logging.basicConfig(
-        level=config.LOG_LEVEL,
-        format=config.LOG_FORMAT
+        level=app_config.LOG_LEVEL,
+        format=app_config.LOG_FORMAT
     )
     
     # Start services
@@ -58,7 +58,7 @@ if __name__ == "__main__":
     health_server = run_health_server()
     
     # Set up signal handling
-    setup_signal_handlers(scheduler)
+    setup_signal_handlers(scheduler, health_server)
     
     # Wait for shutdown
     try:
