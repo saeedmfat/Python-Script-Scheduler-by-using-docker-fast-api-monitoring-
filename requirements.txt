@@ -1,0 +1,5 @@
+# For scheduling
+apscheduler==3.10.1
+
+# For potential script needs
+python-dotenv==1.0.0
